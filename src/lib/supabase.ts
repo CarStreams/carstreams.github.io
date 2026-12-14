@@ -10,10 +10,10 @@ export const supabase =
     ? createClient(supabaseUrl, supabaseAnonKey)
     : null;
 
-export type AccountRole = "Admin" | "Family" | "Others";
+export type AccountRole = "Admin" | "Family" | "Friends" | "Others";
 export type TrackAudienceRole = Exclude<AccountRole, "Admin">;
-export const ACCOUNT_ROLES: AccountRole[] = ["Admin", "Family", "Others"];
-export const TRACK_AUDIENCE_ROLES: TrackAudienceRole[] = ["Family", "Others"];
+export const ACCOUNT_ROLES: AccountRole[] = ["Admin", "Family", "Friends", "Others"];
+export const TRACK_AUDIENCE_ROLES: TrackAudienceRole[] = ["Family", "Friends", "Others"];
 
 export type Track = {
   id: string;
@@ -23,6 +23,7 @@ export type Track = {
   media_type: "audio" | "video" | "both";
   audio_path: string | null;
   suno_url: string | null;
+  bandlab_url: string | null;
   kinescope_id: string | null;
   audience_roles: TrackAudienceRole[];
   lyrics: string | null;

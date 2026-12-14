@@ -46,6 +46,7 @@ import {
 } from "./lib/supabase";
 import { readAudioMetadata } from "./lib/audioMetadata";
 import { getSunoEmbedUrl, normalizeSunoSongUrl } from "./lib/suno";
+import { normalizeBandLabEmbedUrl } from "./lib/bandlab";
 
 type Theme = "system" | "light" | "dark";
 type LibraryFilter = "all" | "songs" | "videos" | "roles";
@@ -59,6 +60,7 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
 const TRACKS_CACHE_KEY = "shaystreams-tracks-v1";
 const PLAYER_CACHE_KEY = "shaystreams-player-v1";
 const THEME_CACHE_KEY = "shaystreams-theme-v1";
+const AUTH_REDIRECT_URL = "https://shaystream.github.io";
 
 const readTrackCache = (): Track[] => {
   try {
@@ -152,6 +154,7 @@ function App() {
     : null;
   const currentSunoUrl = currentTrack?.suno_url ?? null;
   const currentSunoEmbedUrl = getSunoEmbedUrl(currentSunoUrl);
+  const currentBandLabEmbedUrl = currentTrack?.bandlab_url ?? null;
   const currentCoverUrl = getMediaUrl(currentTrack?.cover_path ?? null);
   const isManager = accountRole === "Admin";
   const playerIsPlaying = currentAudioUrl ? isPlaying : isPlayingLocalOnly;
@@ -170,7 +173,7 @@ function App() {
     const { data, error: loadError } = await supabase
       .from("tracks")
       .select(
-        "id,title,artist,album,media_type,audio_path,suno_url,kinescope_id,audience_roles,lyrics,cover_path,created_at,updated_at",
+        "id,title,artist,album,media_type,audio_path,suno_url,bandlab_url,kinescope_id,audience_roles,lyrics,cover_path,created_at,updated_at",
       )
       .order("updated_at", { ascending: false });
 
@@ -228,6 +231,7 @@ function App() {
         if (
           data?.role === "Admin" ||
           data?.role === "Family" ||
+          data?.role === "Friends" ||
           data?.role === "Others"
         ) {
           setAccountRole(data.role);
@@ -248,7 +252,7 @@ function App() {
   }, [loadTracks, session]);
 
   useEffect(() => {
-    if (!currentTrackId || accountRole !== "Others") return;
+    if (!currentTrackId || accountRole === "Admin" || accountRole === "Family") return;
     const selectedTrack = tracks.find((track) => track.id === currentTrackId);
     if (selectedTrack && !selectedTrack.audience_roles.includes(accountRole)) {
       setCurrentTrackId("");
@@ -268,6 +272,7 @@ function App() {
     });
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
+      if (event === "SIGNED_IN") setShowAuth(false);
       if (event === "PASSWORD_RECOVERY") {
         setShowProfileSetup(false);
         setShowPasswordRecovery(true);
@@ -370,10 +375,12 @@ function App() {
     const query = search.trim().toLocaleLowerCase();
     return tracks.filter((track) => {
         const isVisibleToRole =
-          accountRole !== "Others" || track.audience_roles.includes(accountRole);
+          accountRole === "Admin" ||
+          accountRole === "Family" ||
+          track.audience_roles.includes(accountRole);
       const matchesFilter =
         filter === "all" ||
-        (filter === "songs" && Boolean(track.audio_path || track.suno_url)) ||
+        (filter === "songs" && Boolean(track.audio_path || track.suno_url || track.bandlab_url)) ||
         (filter === "videos" && Boolean(track.kinescope_id));
       const matchesSearch =
         !query ||
@@ -464,11 +471,17 @@ function App() {
       };
 
       const audioPath =
-        draft.media_type === "video" || sunoUrl
+        draft.media_type === "video"
           ? null
           : draft.audioFile
             ? await uploadFile(draft.audioFile, "audio")
             : draft.audio_path;
+      const bandlabUrl = draft.bandlab_url?.trim()
+        ? normalizeBandLabEmbedUrl(draft.bandlab_url)
+        : null;
+      if (draft.bandlab_url?.trim() && !bandlabUrl) {
+        throw new Error("Enter a valid BandLab embed link.");
+      }
       const coverPath = draft.coverFile
         ? await uploadFile(draft.coverFile, "covers")
         : draft.cover_path;
@@ -481,6 +494,7 @@ function App() {
         media_type: draft.media_type,
         audio_path: audioPath,
         suno_url: draft.media_type === "video" ? null : sunoUrl,
+        bandlab_url: draft.media_type === "video" ? null : bandlabUrl,
         kinescope_id:
           draft.media_type === "audio" ? null : draft.kinescope_id?.trim() || null,
         audience_roles: draft.audience_roles,
@@ -545,10 +559,22 @@ function App() {
     setNotice("You're signed in.");
   };
 
+  const sendEmailOtp = async (email: string) => {
+    if (!supabase) throw new Error("Connect Supabase before requesting a sign-in link.");
+    const { error: otpError } = await supabase.auth.signInWithOtp({
+      email,
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: AUTH_REDIRECT_URL,
+      },
+    });
+    if (otpError) throw otpError;
+  };
+
   const sendPasswordReset = async (email: string) => {
     if (!supabase) throw new Error("Connect Supabase before requesting a password reset.");
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: window.location.origin,
+      redirectTo: AUTH_REDIRECT_URL,
     });
     if (resetError) throw resetError;
     setShowAuth(false);
@@ -577,6 +603,7 @@ function App() {
       email,
       password,
       options: {
+        emailRedirectTo: AUTH_REDIRECT_URL,
         data: {
           first_name: firstName.trim(),
           last_name: lastName.trim(),
@@ -968,7 +995,11 @@ function App() {
                           <AudioLines className="brand-cover-icon" strokeWidth={2.2} />
                         )}
                         {track.kinescope_id && <span className="video-tag"><Play size={11} fill="currentColor" /> VIDEO</span>}
-                        {track.suno_url && <span className="suno-tag">SUNO</span>}
+                        {(track.suno_url || track.bandlab_url) && (
+                          <span className="source-tag">
+                            {[track.suno_url && "SUNO", track.bandlab_url && "BANDLAB"].filter(Boolean).join(" · ")}
+                          </span>
+                        )}
                         <span className="cover-play"><Play size={18} fill="currentColor" /></span>
                       </div>
                     </button>
@@ -1049,6 +1080,35 @@ function App() {
             </section>
           )}
 
+          {currentBandLabEmbedUrl && (
+            <section className="video-section bandlab-section">
+              <div className="video-heading">
+                <div>
+                  <span className="eyebrow"><span className="eyebrow-line" /> BANDLAB PLAYER</span>
+                  <h2>{currentTrack?.title}</h2>
+                  <p>{currentTrack?.artist}</p>
+                </div>
+                <a
+                  className="suno-open-link"
+                  href={currentBandLabEmbedUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open in BandLab
+                </a>
+              </div>
+              <div className="video-frame suno-frame bandlab-frame">
+                <iframe
+                  src={currentBandLabEmbedUrl}
+                  title={`${currentTrack?.title ?? "Song"} on BandLab`}
+                  allow="autoplay; fullscreen; picture-in-picture"
+                  allowFullScreen
+                  loading="lazy"
+                />
+              </div>
+            </section>
+          )}
+
           {currentTrack?.kinescope_id && (
             <section className="video-section">
               <div className="video-heading">
@@ -1113,8 +1173,15 @@ function App() {
               className="play-button"
               aria-label={isPlaying ? "Pause" : "Play"}
               onClick={() => void togglePlayback()}
-              disabled={Boolean(currentSunoEmbedUrl) || (!currentTrack && !tracks.length)}
-              title={currentSunoEmbedUrl ? "Use the Suno player above" : undefined}
+              disabled={
+                (!currentAudioUrl && (Boolean(currentSunoEmbedUrl) || Boolean(currentBandLabEmbedUrl))) ||
+                (!currentTrack && !tracks.length)
+              }
+              title={
+                !currentAudioUrl && (currentSunoEmbedUrl || currentBandLabEmbedUrl)
+                  ? "Use the embedded player above"
+                  : undefined
+              }
             >
               {playerIsPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
             </button>
@@ -1212,6 +1279,7 @@ function App() {
         <AuthDialog
           onClose={() => setShowAuth(false)}
           onSignIn={signIn}
+          onSendEmailOtp={sendEmailOtp}
           onSignUp={signUp}
           onForgotPassword={sendPasswordReset}
           error={error}
@@ -1261,7 +1329,7 @@ function AccountRolesPage({
         <div>
           <div className="eyebrow"><span className="eyebrow-line" /> ADMIN SETTINGS</div>
           <h1>Account roles</h1>
-          <p>New accounts start as Others. Promote accounts to Family or Admin as needed.</p>
+          <p>New accounts start as Others. Promote accounts to Friends, Family, or Admin as needed.</p>
         </div>
         <button
           className="secondary-button roles-refresh"
@@ -1333,6 +1401,7 @@ function AccountRolesPage({
 function AuthDialog({
   onClose,
   onSignIn,
+  onSendEmailOtp,
   onSignUp,
   onForgotPassword,
   error,
@@ -1340,6 +1409,7 @@ function AuthDialog({
 }: {
   onClose: () => void;
   onSignIn: (email: string, password: string) => Promise<void>;
+  onSendEmailOtp: (email: string) => Promise<void>;
   onSignUp: (
     email: string,
     password: string,
@@ -1355,6 +1425,9 @@ function AuthDialog({
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [mode, setMode] = useState<"sign-in" | "sign-up">("sign-in");
+  const [signInMethod, setSignInMethod] = useState<"password" | "email-link">("password");
+  const [linkSent, setLinkSent] = useState(false);
+  const [linkMessage, setLinkMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState("");
   const emailInputRef = useRef<HTMLInputElement>(null);
@@ -1366,13 +1439,23 @@ function AuthDialog({
     onClearError();
     try {
       if (mode === "sign-in") {
-        await onSignIn(email.trim(), password);
+        if (signInMethod === "email-link") {
+          await onSendEmailOtp(email.trim());
+          setLinkSent(true);
+          setLinkMessage(`We sent a one-time sign-in link to ${email.trim()}. Open it to finish signing in.`);
+        } else {
+          await onSignIn(email.trim(), password);
+        }
       } else {
         await onSignUp(email.trim(), password, firstName.trim(), lastName.trim());
       }
     } catch (signInError) {
       setLocalError(
-        `${mode === "sign-in" ? "Couldn't sign in" : "Couldn't create your account"}: ${messageFrom(signInError)}`,
+        mode === "sign-up"
+          ? `Couldn't create your account: ${messageFrom(signInError)}`
+          : signInMethod === "email-link"
+            ? `Couldn't send the sign-in link: ${messageFrom(signInError)}`
+            : `Couldn't sign in: ${messageFrom(signInError)}`,
       );
     } finally {
       setSubmitting(false);
@@ -1445,24 +1528,30 @@ function AuthDialog({
               required
               autoComplete="username"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setLinkSent(false);
+                setLinkMessage("");
+              }}
               placeholder="you@example.com"
             />
           </label>
-          <label>
-            Password
-            <input
-              type="password"
-              required
-              autoComplete={mode === "sign-up" ? "new-password" : "current-password"}
-              minLength={mode === "sign-up" ? 8 : undefined}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Your password"
-            />
-          </label>
-          {mode === "sign-in" && (
-            <div className="forgot-password-row">
+          {(mode === "sign-up" || signInMethod === "password") && (
+            <label>
+              Password
+              <input
+                type="password"
+                required
+                autoComplete={mode === "sign-up" ? "new-password" : "current-password"}
+                minLength={mode === "sign-up" ? 8 : undefined}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Your password"
+              />
+            </label>
+          )}
+          {mode === "sign-in" && signInMethod === "password" && (
+            <div className="auth-inline-actions">
               <button
                 className="text-button"
                 type="button"
@@ -1473,13 +1562,61 @@ function AuthDialog({
               </button>
             </div>
           )}
+          {mode === "sign-in" && signInMethod === "email-link" && (
+            <>
+              {linkSent && <p className="auth-link-message" role="status">{linkMessage}</p>}
+              {linkSent && (
+                <div className="auth-inline-actions">
+                  <span className="field-hint">The link can only be used once.</span>
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => {
+                      setLinkSent(false);
+                      setLinkMessage("");
+                      setLocalError("");
+                    }}
+                    disabled={submitting}
+                  >
+                    Change email
+                  </button>
+                </div>
+              )}
+            </>
+          )}
           <button className="primary-button submit-button" type="submit" disabled={submitting}>
             {submitting ? <LoaderCircle size={16} className="spin" /> : <LogIn size={16} />}
             {submitting
-              ? mode === "sign-in" ? "Signing in..." : "Creating account..."
-              : mode === "sign-in" ? "Sign in" : "Create account"}
+              ? mode === "sign-up"
+                ? "Creating account..."
+                : signInMethod === "email-link"
+                  ? linkSent ? "Sending another link..." : "Sending link..."
+                  : "Signing in..."
+              : mode === "sign-up"
+                ? "Create account"
+                : signInMethod === "email-link"
+                  ? linkSent ? "Resend sign-in link" : "Send sign-in link"
+                  : "Sign in"}
           </button>
         </form>
+        {mode === "sign-in" && (
+          <p className="auth-footnote auth-method-footnote">
+            {signInMethod === "password" ? "Prefer not to use a password? " : "Prefer your password? "}
+            <button
+              className="text-button"
+              type="button"
+              onClick={() => {
+                setSignInMethod((method) => method === "password" ? "email-link" : "password");
+                setLinkSent(false);
+                setLinkMessage("");
+                setLocalError("");
+                onClearError();
+              }}
+            >
+              {signInMethod === "password" ? "Sign in with a one-time email link" : "Use password"}
+            </button>
+          </p>
+        )}
         <p className="auth-footnote">
           {mode === "sign-in" ? "New here? " : "Already have an account? "}
           <button
@@ -1487,6 +1624,9 @@ function AuthDialog({
             type="button"
             onClick={() => {
               setMode((current) => current === "sign-in" ? "sign-up" : "sign-in");
+              setSignInMethod("password");
+              setLinkSent(false);
+              setLinkMessage("");
               setLocalError("");
               onClearError();
             }}
@@ -1667,6 +1807,7 @@ function TrackDialog({
   const [lyrics, setLyrics] = useState(track?.lyrics ?? "");
   const [kinescopeId, setKinescopeId] = useState(track?.kinescope_id ?? "");
   const [sunoUrl, setSunoUrl] = useState(track?.suno_url ?? "");
+  const [bandlabUrl, setBandLabUrl] = useState(track?.bandlab_url ?? "");
   const [audienceRoles, setAudienceRoles] = useState<TrackAudienceRole[]>(
     track?.audience_roles ?? ["Family"],
   );
@@ -1699,7 +1840,6 @@ function TrackDialog({
       return;
     }
 
-    setSunoUrl("");
     setAudioFile(file);
     setMetadataMessage("Reading MP3 tags...");
     const requestId = ++metadataRequestId.current;
@@ -1771,13 +1911,21 @@ function TrackDialog({
       setValidationError("Paste a public Suno song link, such as https://suno.com/song/...");
       return;
     }
+    const normalizedBandLabUrl = bandlabUrl.trim()
+      ? normalizeBandLabEmbedUrl(bandlabUrl)
+      : null;
+    if (bandlabUrl.trim() && !normalizedBandLabUrl) {
+      setValidationError("Paste a BandLab embed link copied from BandLab's sharing options.");
+      return;
+    }
     if (
       mediaType !== "video" &&
       !audioFile &&
       !normalizedSunoUrl &&
-      !(track?.audio_path && !track.suno_url)
+      !bandlabUrl.trim() &&
+      !track?.audio_path
     ) {
-      setValidationError("Choose an MP3 file or add a public Suno song link.");
+      setValidationError("Add an MP3 file, a public Suno link, or a BandLab embed link.");
       return;
     }
     if (mediaType !== "audio" && !kinescopeId.trim()) {
@@ -1793,6 +1941,7 @@ function TrackDialog({
       media_type: mediaType,
       audio_path: track?.audio_path ?? null,
       suno_url: normalizedSunoUrl,
+      bandlab_url: normalizedBandLabUrl,
       kinescope_id: kinescopeId,
       audience_roles: audienceRoles,
       lyrics,
@@ -1846,7 +1995,7 @@ function TrackDialog({
             <label>
               This item is
               <select value={mediaType} onChange={(event) => setMediaType(event.target.value as Track["media_type"])}>
-                <option value="audio">An MP3 or Suno song</option>
+                <option value="audio">A song (MP3, Suno, or BandLab)</option>
                 <option value="video">A Kinescope video</option>
                 <option value="both">A song and a video</option>
               </select>
@@ -1873,32 +2022,40 @@ function TrackDialog({
                 </label>
               ))}
             </div>
-            <small className="field-hint">Admins can see every song. Select the account roles allowed to see this one.</small>
+            <small className="field-hint">Admins and Family can see every song. Select which account categories can see this one.</small>
           </fieldset>
           {mediaType !== "video" && (
             <>
               <label>
-                Suno published song link
+                Suno published song link (optional)
                 <input
                   type="url"
                   value={sunoUrl}
                   onChange={(event) => {
                     setSunoUrl(event.target.value);
-                    if (event.target.value.trim()) {
-                      metadataRequestId.current += 1;
-                      setAudioFile(null);
-                      setMetadataMessage("");
-                    }
                     setValidationError("");
                   }}
                   placeholder="https://suno.com/song/..."
                 />
-                <small className="field-hint">Paste the public link to your published Suno song.</small>
+                <small className="field-hint">Add this alongside an MP3 or BandLab link if you want multiple sources for one song.</small>
+              </label>
+              <label>
+                BandLab embed link (optional)
+                <input
+                  type="url"
+                  value={bandlabUrl}
+                  onChange={(event) => {
+                    setBandLabUrl(event.target.value);
+                    setValidationError("");
+                  }}
+                  placeholder="https://www.bandlab.com/embed/?id=..."
+                />
+                <small className="field-hint">Copy the embed link from BandLab's sharing options. It can be added alongside an MP3 or Suno link.</small>
               </label>
               <label className="upload-field">
                 <span className="upload-copy">
                   <ArrowDownToLine size={17} />
-                  <span><strong>{audioFile?.name ?? (track?.audio_path ? "Replace the MP3 (optional)" : "Choose an MP3 file (optional)")}</strong><small>Use an MP3 file instead of a Suno link, up to 100 MB</small></span>
+                  <span><strong>{audioFile?.name ?? (track?.audio_path ? "Replace the MP3 (optional)" : "Add an MP3 file (optional)")}</strong><small>Use this with Suno or BandLab sources too, up to 100 MB</small></span>
                 </span>
                 <input type="file" accept=".mp3,audio/mpeg" onChange={handleAudio} />
                 <span className="upload-browse">Browse</span>

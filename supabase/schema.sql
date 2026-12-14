@@ -21,6 +21,9 @@ alter table public.tracks
   add column if not exists suno_url text;
 
 alter table public.tracks
+  add column if not exists bandlab_url text;
+
+alter table public.tracks
   add column if not exists audience_roles text[] not null
     default array['Family', 'Others']::text[];
 
@@ -34,7 +37,7 @@ alter table public.tracks
   add constraint tracks_audience_roles_check
   check (
     cardinality(audience_roles) > 0
-    and audience_roles <@ array['Family', 'Others']::text[]
+    and audience_roles <@ array['Family', 'Friends', 'Others']::text[]
   );
 
 alter table public.tracks enable row level security;
@@ -42,9 +45,16 @@ alter table public.tracks enable row level security;
 create table if not exists public.user_roles (
   user_id uuid primary key references auth.users (id) on delete cascade,
   role text not null default 'Others'
-    check (role in ('Admin', 'Family', 'Others')),
+    check (role in ('Admin', 'Family', 'Friends', 'Others')),
   created_at timestamptz not null default now()
 );
+
+alter table public.user_roles
+  drop constraint if exists user_roles_role_check;
+
+alter table public.user_roles
+  add constraint user_roles_role_check
+  check (role in ('Admin', 'Family', 'Friends', 'Others'));
 
 alter table public.user_roles enable row level security;
 
@@ -183,8 +193,8 @@ begin
     raise exception 'Only Admin accounts can change account roles.';
   end if;
 
-  if target_role not in ('Admin', 'Family', 'Others') then
-    raise exception 'Choose Admin, Family, or Others.';
+  if target_role not in ('Admin', 'Family', 'Friends', 'Others') then
+    raise exception 'Choose Admin, Family, Friends, or Others.';
   end if;
 
   update public.user_roles

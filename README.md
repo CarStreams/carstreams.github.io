@@ -1,6 +1,6 @@
 # ShayStream
 
-A family music library for MP3s, published Suno tracks, Kinescope videos, and lyrics. Songs can be assigned to Family and Others audiences. Admin accounts manage songs and account roles.
+A family music library for MP3s, published Suno and BandLab tracks, Kinescope videos, and lyrics. A song can include an MP3 and multiple embedded sources. Songs can be assigned to Family, Friends, and Others audiences. Admin accounts manage songs and account roles.
 
 ## Run locally
 
@@ -16,8 +16,8 @@ The project URL is prefilled from your message. The app treats `your_publishable
 1. Create a Supabase project.
 2. In **Project Settings → API**, copy the project URL and publishable/anon key to `.env.local`. Never put a `service_role` key in this frontend.
 3. In the Supabase SQL Editor, run [`supabase/schema.sql`](./supabase/schema.sql). It safely adds role policies, role-management functions, and account profiles to existing projects. Existing accounts keep their roles; profiles are populated from existing name metadata when available.
-4. In **Authentication → Providers / Sign Up**, enable email sign-ups. Sign-up requires first name, last name, email, and password. New accounts default to Others.
-5. In **Authentication → URL Configuration**, add `https://shaystream.github.io/**` to the Redirect URLs list so password-reset links return to the site. For local testing, also add `http://localhost:5173/**`.
+4. In **Authentication → Providers / Sign Up**, enable email sign-ups. Sign-up requires first name, last name, email, and password. New accounts default to Others. Existing users can also sign in with a one-time email link.
+5. In **Authentication → URL Configuration**, set the **Site URL** to `https://shaystream.github.io` and add it to the Redirect URLs list. Sign-up confirmations, password resets, and passwordless sign-in links return to the published site.
 6. Promote the owner's account to Admin once in the SQL Editor, replacing the email with the owner's account:
 
    ```sql
@@ -28,10 +28,12 @@ The project URL is prefilled from your message. The app treats `your_publishable
    );
    ```
 
-7. After signing in as Admin, open the **Roles** tab to promote users to Admin or Family; everyone else stays Others.
+7. After signing in as Admin, open the **Roles** tab to promote users to Admin, Family, or Friends; everyone else stays Others.
 8. Restart the Vite server after editing `.env.local`.
 
-Admins can see all songs and manage the library. Only Admin accounts see the **Roles** tab, where they can change account roles. Family accounts can see all songs but cannot change site content. Others accounts (including signed-out visitors, who use the Others audience) see only songs assigned to Others. Only Admin accounts can add, edit, or remove songs or upload media. Account roles and song visibility are enforced by Supabase row-level security, not just by the interface. Website sign-ups require first and last names and default to Others. Admin-created Supabase accounts default to Others; users without saved names must complete their profile on first sign-in. The `family-media` storage bucket remains public so assigned MP3s and cover art can play in a browser; anyone with a direct media URL may still access it. Do not upload audio or artwork that should remain private. Public Suno tracks can be embedded and do not need to be uploaded.
+Supabase's built-in email sender is intended for testing: it only sends to project team members and is limited to two messages per hour. This can prevent password-reset and sign-in emails from reaching regular users. Configure a custom SMTP provider under **Authentication → Emails → SMTP Settings** to send to everyone. Custom SMTP and editable HTML email templates are available on the Free Plan, but require an email provider account and its SMTP credentials (often also a verified sender domain).
+
+Admins can see all songs and manage the library. Only Admin accounts see the **Roles** tab, where they can change account roles. Family accounts can see all songs but cannot change site content. Friends and Others accounts (including signed-out visitors, who use the Others audience) see only songs assigned to their category. Only Admin accounts can add, edit, or remove songs or upload media. Account roles and song visibility are enforced by Supabase row-level security, not just by the interface. Website sign-ups require first and last names and default to Others. Admin-created Supabase accounts default to Others; users without saved names must complete their profile on first sign-in. The `family-media` storage bucket remains public so assigned MP3s and cover art can play in a browser; anyone with a direct media URL may still access it. Do not upload audio or artwork that should remain private. Public Suno tracks and BandLab embed links can be added alongside an MP3 and do not need to be uploaded.
 
 ## Deploy to GitHub Pages
 
@@ -41,4 +43,4 @@ The publishable key is included in the public browser bundle at build time; this
 
 ## What is saved
 
-Track details, Suno links, and lyrics live in Supabase and are cached in the browser's local storage for a quicker return visit. When an MP3 is selected, its embedded title, artist, album, and supported cover-art tags can fill in the track form; manually entered details and selected artwork take precedence. Items without cover art display the ShayStream AudioLines logo. The selected theme, current track, playback position, and volume are also saved locally. MP3 and artwork files are stored in Supabase Storage rather than browser storage; Kinescope videos stay hosted by Kinescope and are embedded by video ID; public Suno tracks use their service's embed player.
+Track details, Suno and BandLab links, and lyrics live in Supabase and are cached in the browser's local storage for a quicker return visit. When an MP3 is selected, its embedded title, artist, album, and supported cover-art tags can fill in the track form; manually entered details and selected artwork take precedence. Items without cover art display the ShayStream AudioLines logo. The selected theme, current track, playback position, and volume are also saved locally. MP3 and artwork files are stored in Supabase Storage rather than browser storage; Kinescope videos stay hosted by Kinescope and are embedded by video ID; Suno and BandLab tracks use their service embed players.
