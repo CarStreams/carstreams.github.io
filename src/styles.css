@@ -361,6 +361,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .track-meta span { overflow: hidden; text-overflow: ellipsis; }
 .meta-dot { flex: 0 0 auto; }
 .track-actions { display: flex; align-items: center; gap: 2px; }
+.download-action { color: var(--accent-strong); }
+.download-action:hover:not(:disabled) { background: var(--accent-pale); }
 .lyrics-action { width: auto; padding: 0 6px; color: var(--accent); font-size: 8px; font-weight: 700; letter-spacing: .6px; }
 .lyrics-action:hover { color: var(--accent-strong); background: var(--accent-pale); }
 .card-manage-actions { display: flex; }
@@ -484,6 +486,14 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .auth-name-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .profile-setup-dialog { border-color: var(--line); }
 .track-dialog { width: min(640px, 100%); padding: 27px 29px; }
+.source-choice-dialog { width: min(390px, 100%); }
+.source-choice-dialog h2 { margin: 8px 0 5px; font-family: "DM Serif Display", serif; font-size: 25px; font-weight: 400; }
+.source-choice-dialog .dialog-subtitle { margin-bottom: 15px; }
+.source-choice-list { display: grid; gap: 8px; }
+.source-choice-button { display: flex; align-items: center; gap: 11px; min-height: 48px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: var(--page); text-align: left; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.source-choice-button:hover { border-color: var(--accent); background: var(--accent-pale); }
+.source-choice-button > svg { margin-left: auto; color: var(--muted); }
+.source-choice-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--accent-strong); background: var(--surface); }
 .track-dialog-head { display: flex; justify-content: space-between; gap: 18px; margin-bottom: 19px; }
 .track-dialog-head .dialog-subtitle { margin-bottom: 0; }
 .track-dialog-head h2 { font-size: 24px; }

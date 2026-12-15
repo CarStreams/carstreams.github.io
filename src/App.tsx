@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Disc3,
+  Download,
   Headphones,
   Heart,
   LoaderCircle,
@@ -45,11 +46,22 @@ import {
   getMediaUrl,
 } from "./lib/supabase";
 import { readAudioMetadata } from "./lib/audioMetadata";
+import { addMp3Tags } from "./lib/id3";
 import { getSunoEmbedUrl, normalizeSunoSongUrl } from "./lib/suno";
 import { normalizeBandLabEmbedUrl } from "./lib/bandlab";
 
 type Theme = "system" | "light" | "dark";
 type LibraryFilter = "all" | "songs" | "videos" | "roles";
+type TrackSource = "audio" | "suno" | "bandlab";
+
+const trackSources = (track: Track): { value: TrackSource; label: string }[] => [
+  ...(track.audio_path ? [{ value: "audio" as const, label: "MP3 file" }] : []),
+  ...(track.suno_url ? [{ value: "suno" as const, label: "Suno" }] : []),
+  ...(track.bandlab_url ? [{ value: "bandlab" as const, label: "BandLab" }] : []),
+];
+
+const defaultTrackSource = (track: Track): TrackSource | null =>
+  trackSources(track)[0]?.value ?? null;
 
 const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: "system", label: "Device" },
@@ -111,6 +123,8 @@ function App() {
   const cachedPlayer = useMemo(readPlayerCache, []);
   const [tracks, setTracks] = useState<Track[]>(readTrackCache);
   const [currentTrackId, setCurrentTrackId] = useState(cachedPlayer.trackId);
+  const [selectedSource, setSelectedSource] = useState<TrackSource | null>(null);
+  const [sourceChoiceTrack, setSourceChoiceTrack] = useState<Track | null>(null);
   const [currentTime, setCurrentTime] = useState(cachedPlayer.time);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(cachedPlayer.volume);
@@ -138,6 +152,7 @@ function App() {
   const [updatingAccountEmail, setUpdatingAccountEmail] = useState("");
   const [editingTrack, setEditingTrack] = useState<Track | null | "new">(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [downloadingTrackId, setDownloadingTrackId] = useState("");
   const [isPlayingLocalOnly, setIsPlayingLocalOnly] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -149,12 +164,16 @@ function App() {
   const themeOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const currentTrack = tracks.find((track) => track.id === currentTrackId) ?? null;
-  const currentAudioUrl = currentTrack?.audio_path
+  const activeSource = currentTrack
+    ? selectedSource ?? defaultTrackSource(currentTrack)
+    : null;
+  const currentAudioUrl = currentTrack?.audio_path && activeSource === "audio"
     ? getMediaUrl(currentTrack.audio_path)
     : null;
-  const currentSunoUrl = currentTrack?.suno_url ?? null;
+  const currentSunoUrl = activeSource === "suno" ? currentTrack?.suno_url ?? null : null;
   const currentSunoEmbedUrl = getSunoEmbedUrl(currentSunoUrl);
-  const currentBandLabEmbedUrl = currentTrack?.bandlab_url ?? null;
+  const currentBandLabEmbedUrl =
+    activeSource === "bandlab" ? currentTrack?.bandlab_url ?? null : null;
   const currentCoverUrl = getMediaUrl(currentTrack?.cover_path ?? null);
   const isManager = accountRole === "Admin";
   const playerIsPlaying = currentAudioUrl ? isPlaying : isPlayingLocalOnly;
@@ -391,25 +410,43 @@ function App() {
     });
   }, [accountRole, filter, search, tracks]);
 
-  const selectTrack = (track: Track, shouldPlay = true) => {
+  const activateTrack = (
+    track: Track,
+    source: TrackSource | null,
+    shouldPlay = true,
+  ) => {
     setError("");
-    if (track.id === currentTrackId) {
+    if (track.id === currentTrackId && source === activeSource) {
       if (!shouldPlay) return;
-      if (track.audio_path && audioRef.current) {
+      if (source === "audio" && audioRef.current) {
         void audioRef.current.play().then(
           () => setIsPlaying(true),
           (playError: unknown) => setError(`Couldn't play this song: ${messageFrom(playError)}`),
         );
-      } else if (track.kinescope_id) {
+      } else if (!source && track.kinescope_id) {
         setIsPlayingLocalOnly(true);
       }
       return;
     }
-    playOnSelect.current = shouldPlay && Boolean(track.audio_path);
+    playOnSelect.current = shouldPlay && source === "audio";
+    setSelectedSource(source);
     setCurrentTrackId(track.id);
     setCurrentTime(0);
-    setIsPlaying(Boolean(track.audio_path && shouldPlay));
-    setIsPlayingLocalOnly(Boolean(shouldPlay && !track.audio_path && track.kinescope_id));
+    setDuration(0);
+    setIsPlaying(Boolean(source === "audio" && shouldPlay));
+    setIsPlayingLocalOnly(Boolean(shouldPlay && !source && track.kinescope_id));
+  };
+
+  const selectTrack = (track: Track, shouldPlay = true) => {
+    const sources = trackSources(track);
+    if (sources.length > 1) {
+      audioRef.current?.pause();
+      setIsPlaying(false);
+      setIsPlayingLocalOnly(false);
+      setSourceChoiceTrack(track);
+      return;
+    }
+    activateTrack(track, sources[0]?.value ?? null, shouldPlay);
   };
 
   const togglePlayback = async () => {
@@ -439,7 +476,63 @@ function App() {
       currentIndex < 0
         ? 0
         : (currentIndex + offset + tracks.length) % tracks.length;
-    selectTrack(tracks[nextIndex]);
+    const nextTrack = tracks[nextIndex];
+    activateTrack(nextTrack, defaultTrackSource(nextTrack));
+  };
+
+  const downloadTrack = async (track: Track) => {
+    if (!track.audio_path) return;
+    setDownloadingTrackId(track.id);
+    setError("");
+    setNotice("");
+    try {
+      const audioUrl = getMediaUrl(track.audio_path);
+      if (!audioUrl) throw new Error("The MP3 file is unavailable.");
+      const audioResponse = await fetch(audioUrl);
+      if (!audioResponse.ok) {
+        throw new Error(`The MP3 download failed (${audioResponse.status}).`);
+      }
+
+      let cover: Blob | null = null;
+      if (track.cover_path) {
+        const coverUrl = getMediaUrl(track.cover_path);
+        if (!coverUrl) throw new Error("The song's artwork is unavailable.");
+        const coverResponse = await fetch(coverUrl);
+        if (!coverResponse.ok) {
+          throw new Error(`The artwork download failed (${coverResponse.status}).`);
+        }
+        cover = await coverResponse.blob();
+      }
+
+      const taggedAudio = await addMp3Tags(
+        await audioResponse.blob(),
+        {
+          title: track.title,
+          artist: track.artist,
+          album: track.album,
+          lyrics: track.lyrics,
+        },
+        cover,
+      );
+      const objectUrl = URL.createObjectURL(taggedAudio);
+      const link = document.createElement("a");
+      const filename = [track.artist, track.title]
+        .filter(Boolean)
+        .join(" - ")
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
+        .trim() || "ShayStream track";
+      link.href = objectUrl;
+      link.download = `${filename}.mp3`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      setNotice(`Downloaded “${track.title}” with its tags.`);
+    } catch (downloadError) {
+      setError(`Couldn't download this song: ${messageFrom(downloadError)}`);
+    } finally {
+      setDownloadingTrackId("");
+    }
   };
 
   const saveTrack = async (draft: TrackDraft) => {
@@ -480,7 +573,7 @@ function App() {
         ? normalizeBandLabEmbedUrl(draft.bandlab_url)
         : null;
       if (draft.bandlab_url?.trim() && !bandlabUrl) {
-        throw new Error("Enter a valid BandLab embed link.");
+        throw new Error("Enter a valid BandLab song or embed link.");
       }
       const coverPath = draft.coverFile
         ? await uploadFile(draft.coverFile, "covers")
@@ -995,9 +1088,9 @@ function App() {
                           <AudioLines className="brand-cover-icon" strokeWidth={2.2} />
                         )}
                         {track.kinescope_id && <span className="video-tag"><Play size={11} fill="currentColor" /> VIDEO</span>}
-                        {(track.suno_url || track.bandlab_url) && (
+                        {trackSources(track).length > 0 && (
                           <span className="source-tag">
-                            {[track.suno_url && "SUNO", track.bandlab_url && "BANDLAB"].filter(Boolean).join(" · ")}
+                            {trackSources(track).map(({ label }) => label.toUpperCase()).join(" · ")}
                           </span>
                         )}
                         <span className="cover-play"><Play size={18} fill="currentColor" /></span>
@@ -1014,12 +1107,34 @@ function App() {
                       </div>
                     </div>
                     <div className="track-actions">
+                      {track.audio_path && (
+                        <button
+                          className="icon-button download-action"
+                          aria-label={`Download ${track.title} with tags`}
+                          title="Download MP3 with tags"
+                          disabled={downloadingTrackId === track.id}
+                          onClick={() => void downloadTrack(track)}
+                        >
+                          {downloadingTrackId === track.id
+                            ? <LoaderCircle size={16} className="spin" />
+                            : <Download size={16} />}
+                        </button>
+                      )}
                       {track.lyrics && (
                         <button
                           className="icon-button lyrics-action"
                           aria-label={`Read lyrics for ${track.title}`}
                           title="Show lyrics"
-                          onClick={() => { selectTrack(track, false); setShowLyrics(true); }}
+                          onClick={() => {
+                            activateTrack(
+                              track,
+                              track.id === currentTrackId
+                                ? activeSource
+                                : defaultTrackSource(track),
+                              false,
+                            );
+                            setShowLyrics(true);
+                          }}
                         >
                           <span>LYRICS</span>
                         </button>
@@ -1286,6 +1401,18 @@ function App() {
           onClearError={() => setError("")}
         />
       )}
+      {sourceChoiceTrack && (
+        <SourceChoiceDialog
+          track={sourceChoiceTrack}
+          onClose={() => setSourceChoiceTrack(null)}
+          onSelect={(source) => {
+            const track = sourceChoiceTrack;
+            if (!track) return;
+            setSourceChoiceTrack(null);
+            activateTrack(track, source);
+          }}
+        />
+      )}
       {editingTrack && (
         <TrackDialog
           track={editingTrack === "new" ? null : editingTrack}
@@ -1301,6 +1428,54 @@ function App() {
         <PasswordRecoveryDialog onSave={updateRecoveredPassword} />
       )}
     </main>
+  );
+}
+
+function SourceChoiceDialog({
+  track,
+  onClose,
+  onSelect,
+}: {
+  track: Track;
+  onClose: () => void;
+  onSelect: (source: TrackSource) => void;
+}) {
+  return (
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        className="dialog-card source-choice-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="source-choice-title"
+      >
+        <button className="icon-button dialog-close" aria-label="Close" onClick={onClose}>
+          <X size={19} />
+        </button>
+        <span className="dialog-kicker">CHOOSE A SOURCE</span>
+        <h2 id="source-choice-title">{track.title}</h2>
+        <p className="dialog-subtitle">Which version would you like to use?</p>
+        <div className="source-choice-list">
+          {trackSources(track).map(({ value, label }) => (
+            <button
+              className="source-choice-button"
+              type="button"
+              key={value}
+              onClick={() => onSelect(value)}
+            >
+              <span className="source-choice-icon"><Music2 size={17} /></span>
+              <span>{label}</span>
+              <ChevronRight size={17} />
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -1915,7 +2090,7 @@ function TrackDialog({
       ? normalizeBandLabEmbedUrl(bandlabUrl)
       : null;
     if (bandlabUrl.trim() && !normalizedBandLabUrl) {
-      setValidationError("Paste a BandLab embed link copied from BandLab's sharing options.");
+      setValidationError("Paste a public BandLab song link or embed link.");
       return;
     }
     if (
@@ -1925,7 +2100,7 @@ function TrackDialog({
       !bandlabUrl.trim() &&
       !track?.audio_path
     ) {
-      setValidationError("Add an MP3 file, a public Suno link, or a BandLab embed link.");
+      setValidationError("Add an MP3 file, a public Suno link, or a BandLab song or embed link.");
       return;
     }
     if (mediaType !== "audio" && !kinescopeId.trim()) {
@@ -2027,7 +2202,7 @@ function TrackDialog({
           {mediaType !== "video" && (
             <>
               <label>
-                Suno published song link (optional)
+                Suno song or share link (optional)
                 <input
                   type="url"
                   value={sunoUrl}
@@ -2035,12 +2210,12 @@ function TrackDialog({
                     setSunoUrl(event.target.value);
                     setValidationError("");
                   }}
-                  placeholder="https://suno.com/song/..."
+                  placeholder="Paste a Suno share link"
                 />
-                <small className="field-hint">Add this alongside an MP3 or BandLab link if you want multiple sources for one song.</small>
+                <small className="field-hint">Paste the link from Suno's Share button. Add it alongside an MP3 or BandLab source if you like.</small>
               </label>
               <label>
-                BandLab embed link (optional)
+                BandLab song or embed link (optional)
                 <input
                   type="url"
                   value={bandlabUrl}
@@ -2048,9 +2223,9 @@ function TrackDialog({
                     setBandLabUrl(event.target.value);
                     setValidationError("");
                   }}
-                  placeholder="https://www.bandlab.com/embed/?id=..."
+                  placeholder="Paste a BandLab song or embed link"
                 />
-                <small className="field-hint">Copy the embed link from BandLab's sharing options. It can be added alongside an MP3 or Suno link.</small>
+                <small className="field-hint">A public BandLab song link or its embed link works. It can be added alongside an MP3 or Suno source.</small>
               </label>
               <label className="upload-field">
                 <span className="upload-copy">

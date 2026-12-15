@@ -1,5 +1,5 @@
 const SUNO_SONG_PATH =
-  /^\/(?:song|embed)\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/?$/i;
+  /^\/(?:song|embed|s)\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\/?$/i;
 
 export function getSunoSongId(value: string | null | undefined): string | null {
   if (!value) return null;
