@@ -53,12 +53,13 @@ import { canViewTrack } from "./lib/trackVisibility";
 
 type Theme = "system" | "light" | "dark";
 type LibraryFilter = "all" | "songs" | "videos" | "roles";
-type TrackSource = "audio" | "suno" | "bandlab";
+type TrackSource = "audio" | "suno" | "bandlab" | "kinescope";
 
 const trackSources = (track: Track): { value: TrackSource; label: string }[] => [
   ...(track.audio_path ? [{ value: "audio" as const, label: "MP3 file" }] : []),
   ...(track.suno_url ? [{ value: "suno" as const, label: "Suno" }] : []),
   ...(track.bandlab_url ? [{ value: "bandlab" as const, label: "BandLab" }] : []),
+  ...(track.kinescope_id ? [{ value: "kinescope" as const, label: "Video" }] : []),
 ];
 
 const defaultTrackSource = (track: Track): TrackSource | null =>
@@ -422,7 +423,7 @@ function App() {
           () => setIsPlaying(true),
           (playError: unknown) => setError(`Couldn't play this song: ${messageFrom(playError)}`),
         );
-      } else if (!source && track.kinescope_id) {
+      } else if (source === "kinescope" && track.kinescope_id) {
         setIsPlayingLocalOnly(true);
       }
       return;
@@ -433,7 +434,7 @@ function App() {
     setCurrentTime(0);
     setDuration(0);
     setIsPlaying(Boolean(source === "audio" && shouldPlay));
-    setIsPlayingLocalOnly(Boolean(shouldPlay && !source && track.kinescope_id));
+    setIsPlayingLocalOnly(Boolean(shouldPlay && source === "kinescope" && track.kinescope_id));
   };
 
   const selectTrack = (track: Track, shouldPlay = true) => {
@@ -1087,9 +1088,12 @@ function App() {
                           <AudioLines className="brand-cover-icon" strokeWidth={2.2} />
                         )}
                         {track.kinescope_id && <span className="video-tag"><Play size={11} fill="currentColor" /> VIDEO</span>}
-                        {trackSources(track).length > 0 && (
+                        {trackSources(track).some(({ value }) => value !== "kinescope") && (
                           <span className="source-tag">
-                            {trackSources(track).map(({ label }) => label.toUpperCase()).join(" · ")}
+                            {trackSources(track)
+                              .filter(({ value }) => value !== "kinescope")
+                              .map(({ label }) => label.toUpperCase())
+                              .join(" · ")}
                           </span>
                         )}
                         <span className="cover-play"><Play size={18} fill="currentColor" /></span>
@@ -1223,7 +1227,7 @@ function App() {
             </section>
           )}
 
-          {currentTrack?.kinescope_id && (
+          {activeSource === "kinescope" && currentTrack?.kinescope_id && (
             <section className="video-section">
               <div className="video-heading">
                 <div>
@@ -1231,7 +1235,7 @@ function App() {
                   <h2>{currentTrack.title}</h2>
                   <p>{currentTrack.artist}</p>
                 </div>
-                <button className="icon-button close-video" aria-label="Close video" onClick={() => { setCurrentTrackId(""); setIsPlayingLocalOnly(false); }}>
+                <button className="icon-button close-video" aria-label="Close video" onClick={() => { setCurrentTrackId(""); setSelectedSource(null); setIsPlayingLocalOnly(false); }}>
                   <X size={18} />
                 </button>
               </div>
