@@ -993,11 +993,6 @@ function App() {
             )}
           </nav>
 
-          <div className="sidebar-note">
-            <span className="note-icon"><Heart size={16} fill="currentColor" /></span>
-            <p>Discover and share music from everywhere.</p>
-          </div>
-
           <div className="sidebar-bottom">
             {isManager ? (
               <button className="side-manage" onClick={() => setEditingTrack("new")}>
@@ -1314,8 +1309,8 @@ function App() {
           )}
 
           <footer className="content-footer">
-            <span>Made for listening together.</span>
-            <span className="footer-heart">with care <Heart size={12} fill="currentColor" /></span>
+            <span>Discover music and video from anywhere.</span>
+            <span className="footer-heart">for everyone <Heart size={12} fill="currentColor" /></span>
           </footer>
           </>
           )}
