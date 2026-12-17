@@ -236,7 +236,7 @@ create policy "Readers can read their assigned family library"
   on public.tracks for select
   to anon, authenticated
   using (
-    public.current_account_role() in ('Admin', 'Family')
+    public.current_account_role() = 'Admin'
     or audience_roles @> array[public.current_account_role()]::text[]
   );
 

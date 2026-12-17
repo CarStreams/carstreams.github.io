@@ -271,10 +271,11 @@ function App() {
   }, [loadTracks, session]);
 
   useEffect(() => {
-    if (!currentTrackId || accountRole === "Admin" || accountRole === "Family") return;
+    if (!currentTrackId || accountRole === "Admin") return;
     const selectedTrack = tracks.find((track) => track.id === currentTrackId);
     if (selectedTrack && !selectedTrack.audience_roles.includes(accountRole)) {
       setCurrentTrackId("");
+      setSelectedSource(null);
       setCurrentTime(0);
       setIsPlaying(false);
       setIsPlayingLocalOnly(false);
@@ -395,7 +396,6 @@ function App() {
     return tracks.filter((track) => {
         const isVisibleToRole =
           accountRole === "Admin" ||
-          accountRole === "Family" ||
           track.audience_roles.includes(accountRole);
       const matchesFilter =
         filter === "all" ||
@@ -2197,7 +2197,7 @@ function TrackDialog({
                 </label>
               ))}
             </div>
-            <small className="field-hint">Admins and Family can see every song. Select which account categories can see this one.</small>
+            <small className="field-hint">Only Admins can see every song. Select which account categories can see this one. Songs assigned to Others are also visible to signed-out visitors.</small>
           </fieldset>
           {mediaType !== "video" && (
             <>
