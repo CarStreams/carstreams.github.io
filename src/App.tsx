@@ -49,6 +49,7 @@ import { readAudioMetadata } from "./lib/audioMetadata";
 import { addMp3Tags } from "./lib/id3";
 import { getSunoEmbedUrl, normalizeSunoSongUrl } from "./lib/suno";
 import { normalizeBandLabEmbedUrl } from "./lib/bandlab";
+import { canViewTrack } from "./lib/trackVisibility";
 
 type Theme = "system" | "light" | "dark";
 type LibraryFilter = "all" | "songs" | "videos" | "roles";
@@ -271,9 +272,9 @@ function App() {
   }, [loadTracks, session]);
 
   useEffect(() => {
-    if (!currentTrackId || accountRole === "Admin") return;
+    if (!currentTrackId) return;
     const selectedTrack = tracks.find((track) => track.id === currentTrackId);
-    if (selectedTrack && !selectedTrack.audience_roles.includes(accountRole)) {
+    if (selectedTrack && !canViewTrack(selectedTrack.audience_roles, accountRole)) {
       setCurrentTrackId("");
       setSelectedSource(null);
       setCurrentTime(0);
@@ -394,9 +395,7 @@ function App() {
   const visibleTracks = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     return tracks.filter((track) => {
-        const isVisibleToRole =
-          accountRole === "Admin" ||
-          track.audience_roles.includes(accountRole);
+      const isVisibleToRole = canViewTrack(track.audience_roles, accountRole);
       const matchesFilter =
         filter === "all" ||
         (filter === "songs" && Boolean(track.audio_path || track.suno_url || track.bandlab_url)) ||
@@ -2197,7 +2196,7 @@ function TrackDialog({
                 </label>
               ))}
             </div>
-            <small className="field-hint">Only Admins can see every song. Select which account categories can see this one. Songs assigned to Others are also visible to signed-out visitors.</small>
+            <small className="field-hint">Only Admins can see every song. Select which account categories can see this one. Songs assigned to Others are visible to everyone, signed in or not.</small>
           </fieldset>
           {mediaType !== "video" && (
             <>

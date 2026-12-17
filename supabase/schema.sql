@@ -238,6 +238,7 @@ create policy "Readers can read their assigned family library"
   using (
     public.current_account_role() = 'Admin'
     or audience_roles @> array[public.current_account_role()]::text[]
+    or audience_roles @> array['Others']::text[]
   );
 
 drop policy if exists "Signed-in users can add family music" on public.tracks;
