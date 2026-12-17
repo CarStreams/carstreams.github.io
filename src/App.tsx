@@ -77,7 +77,7 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
 const TRACKS_CACHE_KEY = "shaystreams-tracks-v1";
 const PLAYER_CACHE_KEY = "shaystreams-player-v1";
 const THEME_CACHE_KEY = "shaystreams-theme-v1";
-const AUTH_REDIRECT_URL = "https://shaystream.github.io";
+const AUTH_REDIRECT_URL = "https://carstreams.github.io";
 const QR_LOGO_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#427c68"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="4"><path d="M15 27v10M24 19v26M33 13v38M42 22v20M51 27v10"/></g></svg>';
 const QR_LOGO_DATA_URL = `data:image/svg+xml,${encodeURIComponent(QR_LOGO_SVG)}`;
@@ -574,7 +574,7 @@ function App() {
         .filter(Boolean)
         .join(" - ")
         .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
-        .trim() || "ShayStream track";
+        .trim() || "CarStreams track";
       link.href = objectUrl;
       link.download = `${filename}.mp3`;
       document.body.append(link);
@@ -654,7 +654,7 @@ function App() {
       if (saveError) throw saveError;
 
       setEditingTrack(null);
-      setNotice(draft.id ? "Your changes are saved." : "Added to your family library.");
+      setNotice(draft.id ? "Your changes are saved." : "Added to the CarStreams library.");
       await loadTracks(true);
     } catch (saveError) {
       setError(`Couldn't save this item: ${messageFrom(saveError)}`);
@@ -688,7 +688,7 @@ function App() {
         setCurrentTrackId("");
         setCurrentTime(0);
       }
-      setNotice("Removed from your family library.");
+      setNotice("Removed from the CarStreams library.");
       await loadTracks(true);
     } catch (deleteError) {
       setError(`Couldn't remove this item: ${messageFrom(deleteError)}`);
@@ -829,11 +829,11 @@ function App() {
   return (
     <main className="app-shell" data-theme={resolvedTheme}>
       <header className="topbar">
-        <a className="brand" href="#" aria-label="ShayStream home">
+        <a className="brand" href="#" aria-label="CarStreams home">
           <span className="brand-mark"><AudioLines size={21} strokeWidth={2.2} /></span>
           <span className="brand-copy">
-            <strong>ShayStream</strong>
-            <span>music for home</span>
+            <strong>CarStreams</strong>
+            <span>music for everyone</span>
           </span>
         </a>
         <div className="topbar-actions">
@@ -955,7 +955,7 @@ function App() {
 
       <div className="main-layout">
         <aside className="sidebar">
-          <div className="sidebar-label">YOUR SPACE</div>
+          <div className="sidebar-label">YOUR LIBRARY</div>
           <nav className="library-nav" aria-label="Library filters">
             <button
               className={filter === "all" ? "nav-item active" : "nav-item"}
@@ -995,7 +995,7 @@ function App() {
 
           <div className="sidebar-note">
             <span className="note-icon"><Heart size={16} fill="currentColor" /></span>
-            <p>A little corner for the songs that feel like home.</p>
+            <p>Discover and share music from everywhere.</p>
           </div>
 
           <div className="sidebar-bottom">
@@ -1021,7 +1021,7 @@ function App() {
             )}
             <div className="sidebar-footer">
               <span className="status-dot" />
-              <span>{supabase ? "Your family library" : "Waiting for Supabase setup"}</span>
+              <span>{supabase ? "Your CarStreams library" : "Waiting for Supabase setup"}</span>
             </div>
           </div>
         </aside>
@@ -1045,7 +1045,7 @@ function App() {
               <div className="eyebrow"><span className="eyebrow-line" /> A PLACE FOR YOUR FAVORITES</div>
               <h1>Good music, <em>good company.</em></h1>
               <p className="greeting-subtitle">
-                Songs and videos your family can come back to, any time.
+                Songs and videos to explore and revisit, wherever you are.
               </p>
             </div>
             <div className="greeting-art" aria-hidden="true">
@@ -1099,7 +1099,7 @@ function App() {
               <div className="setup-copy">
                 <span className="setup-kicker">ONE QUICK SETUP</span>
                 <h3>Your music room is ready.</h3>
-                <p>Add your Supabase project keys and run the included setup script to start building your family collection.</p>
+                <p>Add your Supabase project keys and run the included setup script to start building your CarStreams library.</p>
                 <a className="text-link" href="README.md" target="_blank" rel="noreferrer">
                   See the setup guide <ChevronRight size={15} />
                 </a>
@@ -1118,8 +1118,8 @@ function App() {
                 {search
                   ? "Try another title or artist."
                   : isManager
-                    ? "Add an MP3, a Suno song, a Kinescope video, or both. Your family will find it here."
-                    : "When music is added to the family library, it will show up here."}
+                    ? "Add an MP3, a Suno song, a Kinescope video, or both. Your collection will appear here."
+                    : "When music is added to the library, it will show up here."}
               </p>
               {isManager && !search && (
                 <button className="add-button" onClick={() => setEditingTrack("new")}>
@@ -1159,7 +1159,7 @@ function App() {
                         {selected && isPlaying && <AudioLines className="playing-mark" size={15} />}
                       </div>
                       <div className="track-meta">
-                        <span>{track.artist || "Family collection"}</span>
+                        <span>{track.artist || "CarStreams library"}</span>
                         {track.album && <><span className="meta-dot">·</span><span>{track.album}</span></>}
                       </div>
                     </div>
@@ -1331,7 +1331,7 @@ function App() {
           </div>
           <div className="now-playing-copy">
             <strong>{currentTrack?.title ?? "Pick something to play"}</strong>
-            <span>{currentTrack?.artist || (currentTrack ? "Family collection" : "The good stuff is in your library")}</span>
+            <span>{currentTrack?.artist || (currentTrack ? "CarStreams library" : "Your music is ready when you are")}</span>
           </div>
           {currentTrack?.lyrics && (
             <button
@@ -1586,7 +1586,7 @@ function TrackShareDialog({
     try {
       await navigator.share({
         title: track.title,
-        text: `Listen to ${track.title} on ShayStream`,
+        text: `Listen to ${track.title} on CarStreams`,
         url: shareUrl,
       });
     } catch (shareError) {
@@ -1610,7 +1610,7 @@ function TrackShareDialog({
       const link = document.createElement("a");
       const filename = track.title
         .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
-        .trim() || "ShayStream";
+        .trim() || "CarStreams";
       link.href = objectUrl;
       link.download = `${filename} QR.png`;
       document.body.append(link);
@@ -1679,7 +1679,7 @@ function TrackShareDialog({
               }}
             />
           </div>
-          <p>Scan to open {track.title}. The ShayStream logo is in the center.</p>
+          <p>Scan to open {track.title} on CarStreams. The logo is in the center.</p>
           <div className="share-qr-actions">
             {typeof navigator.share === "function" && (
               <button className="secondary-button" type="button" onClick={() => void shareLink()}>
@@ -1724,7 +1724,7 @@ function AccountRolesPage({
         <div>
           <div className="eyebrow"><span className="eyebrow-line" /> ADMIN SETTINGS</div>
           <h1>Account roles</h1>
-          <p>New accounts start as Others. Promote accounts to Friends, Family, or Admin as needed.</p>
+          <p>New accounts start as Others. Assign access to Friends, Family, or Admin as needed.</p>
         </div>
         <button
           className="secondary-button roles-refresh"
@@ -1880,12 +1880,12 @@ function AuthDialog({
           <X size={18} />
         </button>
         <div className="dialog-icon"><LogIn size={20} /></div>
-        <span className="dialog-kicker">FAMILY LIBRARY</span>
-        <h2 id="auth-title">{mode === "sign-in" ? "Welcome back." : "Join the family."}</h2>
+        <span className="dialog-kicker">CARSTREAMS ACCOUNT</span>
+        <h2 id="auth-title">{mode === "sign-in" ? "Welcome back." : "Join CarStreams."}</h2>
         <p className="dialog-subtitle">
           {mode === "sign-in"
             ? "Sign in to access the music shared with your account."
-            : "Create an account to see music shared with Others. An Admin can promote you later."}
+            : "Create an account to browse public music. An Admin can grant access to the Family or Friends categories."}
         </p>
         {(localError || error) && <div className="form-error" role="alert">{localError || error}</div>}
         <form onSubmit={(event) => void submit(event)} className="dialog-form">
@@ -2296,7 +2296,7 @@ function TrackDialog({
       return;
     }
     if (!title.trim()) {
-      setValidationError("Add a title so your family can find this item.");
+      setValidationError("Add a title so listeners can find this item.");
       return;
     }
     const normalizedSunoUrl = sunoUrl.trim()
@@ -2354,7 +2354,7 @@ function TrackDialog({
         <div className="track-dialog-head">
           <div>
             <span className="dialog-kicker">{track ? "MAKE IT JUST RIGHT" : "GROW YOUR COLLECTION"}</span>
-            <h2 id="track-dialog-title">{track ? "Edit this favorite" : "Add to the family library"}</h2>
+            <h2 id="track-dialog-title">{track ? "Edit this favorite" : "Add to the CarStreams library"}</h2>
             <p className="dialog-subtitle">A few details make everything easier to find.</p>
           </div>
           <button className="icon-button" aria-label="Close" onClick={onClose} disabled={isSaving}>
@@ -2479,7 +2479,7 @@ function TrackDialog({
               value={lyrics}
               onChange={(event) => setLyrics(event.target.value)}
               rows={5}
-              placeholder={"Add lyrics here, with a blank line between verses.\n\nYour family can open them while listening."}
+              placeholder={"Add lyrics here, with a blank line between verses.\n\nListeners can open them while listening."}
             />
           </label>
           <div className="dialog-form-actions">
