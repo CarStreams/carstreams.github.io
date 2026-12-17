@@ -17,7 +17,9 @@ import {
   Pause,
   Play,
   Plus,
+  QrCode,
   Search,
+  Share2,
   Settings2,
   SkipBack,
   SkipForward,
@@ -34,6 +36,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { QRCodeCanvas } from "qrcode.react";
 import {
   ACCOUNT_ROLES,
   TRACK_AUDIENCE_ROLES,
@@ -75,6 +78,11 @@ const TRACKS_CACHE_KEY = "shaystreams-tracks-v1";
 const PLAYER_CACHE_KEY = "shaystreams-player-v1";
 const THEME_CACHE_KEY = "shaystreams-theme-v1";
 const AUTH_REDIRECT_URL = "https://shaystream.github.io";
+const QR_LOGO_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#427c68"/><g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="4"><path d="M15 27v10M24 19v26M33 13v38M42 22v20M51 27v10"/></g></svg>';
+const QR_LOGO_DATA_URL = `data:image/svg+xml,${encodeURIComponent(QR_LOGO_SVG)}`;
+const QR_CODE_SIZE = 280;
+const QR_LOGO_SIZE = 56;
 
 const readTrackCache = (): Track[] => {
   try {
@@ -121,12 +129,22 @@ const messageFrom = (error: unknown) =>
 const accountRoleFrom = (value: string): AccountRole | null =>
   ACCOUNT_ROLES.find((role) => role === value) ?? null;
 
+const createTrackShareUrl = (trackId: string) => {
+  const url = new URL("/", window.location.origin);
+  url.searchParams.set("track", trackId);
+  return url.toString();
+};
+
 function App() {
   const cachedPlayer = useMemo(readPlayerCache, []);
   const [tracks, setTracks] = useState<Track[]>(readTrackCache);
   const [currentTrackId, setCurrentTrackId] = useState(cachedPlayer.trackId);
   const [selectedSource, setSelectedSource] = useState<TrackSource | null>(null);
   const [sourceChoiceTrack, setSourceChoiceTrack] = useState<Track | null>(null);
+  const [sharingTrack, setSharingTrack] = useState<Track | null>(null);
+  const [sharedTrackId] = useState(
+    () => new URLSearchParams(window.location.search).get("track"),
+  );
   const [currentTime, setCurrentTime] = useState(cachedPlayer.time);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(cachedPlayer.volume);
@@ -136,7 +154,9 @@ function App() {
   const [session, setSession] = useState<Awaited<
     ReturnType<NonNullable<typeof supabase>["auth"]["getSession"]>
   >["data"]["session"]>(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(Boolean(supabase));
   const [accountRole, setAccountRole] = useState<AccountRole>("Others");
+  const [isAccountRoleReady, setIsAccountRoleReady] = useState(false);
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const [search, setSearch] = useState("");
   const [theme, setTheme] = useState<Theme>(() => {
@@ -164,6 +184,7 @@ function App() {
   const themeSelectRef = useRef<HTMLDivElement>(null);
   const themeTriggerRef = useRef<HTMLButtonElement>(null);
   const themeOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const sharedLinkHandled = useRef(false);
 
   const currentTrack = tracks.find((track) => track.id === currentTrackId) ?? null;
   const activeSource = currentTrack
@@ -215,14 +236,19 @@ function App() {
   useEffect(() => {
     if (!session) {
       setAccountRole("Others");
+      setIsAccountRoleReady(true);
       setShowProfileSetup(false);
       return;
     }
 
     let active = true;
     setAccountRole("Others");
+    setIsAccountRoleReady(false);
     const client = supabase;
-    if (!client) return;
+    if (!client) {
+      setIsAccountRoleReady(true);
+      return;
+    }
 
     client
       .from("profiles")
@@ -247,6 +273,7 @@ function App() {
         if (!active) return;
         if (roleError) {
           setError(`Couldn't load your account role: ${roleError.message}`);
+          setIsAccountRoleReady(true);
           return;
         }
         if (
@@ -257,6 +284,7 @@ function App() {
         ) {
           setAccountRole(data.role);
         }
+        setIsAccountRoleReady(true);
       });
 
     return () => {
@@ -285,15 +313,22 @@ function App() {
   }, [accountRole, currentTrackId, tracks]);
 
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase) {
+      setIsCheckingSession(false);
+      return;
+    }
     let active = true;
     supabase.auth.getSession().then(({ data, error: sessionError }) => {
       if (!active) return;
       if (sessionError) setError(`Couldn't check your sign-in: ${sessionError.message}`);
       setSession(data.session);
+      setIsAccountRoleReady(!data.session);
+      setIsCheckingSession(false);
     });
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
+      setIsAccountRoleReady(!nextSession);
+      setIsCheckingSession(false);
       if (event === "SIGNED_IN") setShowAuth(false);
       if (event === "PASSWORD_RECOVERY") {
         setShowProfileSetup(false);
@@ -448,6 +483,25 @@ function App() {
     }
     activateTrack(track, sources[0]?.value ?? null, shouldPlay);
   };
+
+  useEffect(() => {
+    if (
+      !sharedTrackId ||
+      isLoading ||
+      isCheckingSession ||
+      !isAccountRoleReady ||
+      sharedLinkHandled.current
+    ) {
+      return;
+    }
+    sharedLinkHandled.current = true;
+    const sharedTrack = tracks.find((track) => track.id === sharedTrackId);
+    if (!sharedTrack || !canViewTrack(sharedTrack.audience_roles, accountRole)) {
+      setNotice("This song or video isn't available to this account.");
+      return;
+    }
+    selectTrack(sharedTrack, false);
+  }, [accountRole, isAccountRoleReady, isCheckingSession, isLoading, sharedTrackId, tracks]);
 
   const togglePlayback = async () => {
     const audio = audioRef.current;
@@ -1110,6 +1164,14 @@ function App() {
                       </div>
                     </div>
                     <div className="track-actions">
+                      <button
+                        className="icon-button share-action"
+                        aria-label={`Share ${track.title}`}
+                        title="Share link or create a QR code"
+                        onClick={() => setSharingTrack(track)}
+                      >
+                        <QrCode size={16} />
+                      </button>
                       {track.audio_path && (
                         <button
                           className="icon-button download-action"
@@ -1416,6 +1478,13 @@ function App() {
           }}
         />
       )}
+      {sharingTrack && (
+        <TrackShareDialog
+          track={sharingTrack}
+          shareUrl={createTrackShareUrl(sharingTrack.id)}
+          onClose={() => setSharingTrack(null)}
+        />
+      )}
       {editingTrack && (
         <TrackDialog
           track={editingTrack === "new" ? null : editingTrack}
@@ -1477,6 +1546,154 @@ function SourceChoiceDialog({
             </button>
           ))}
         </div>
+      </section>
+    </div>
+  );
+}
+
+function TrackShareDialog({
+  track,
+  shareUrl,
+  onClose,
+}: {
+  track: Track;
+  shareUrl: string;
+  onClose: () => void;
+}) {
+  const qrCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState("");
+
+  const copyLink = async () => {
+    setError("");
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard access is unavailable in this browser.");
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setFeedback("Link copied.");
+    } catch (copyError) {
+      setError(`Couldn't copy the link: ${messageFrom(copyError)} Select it and copy it manually.`);
+    }
+  };
+
+  const shareLink = async () => {
+    if (!navigator.share) {
+      await copyLink();
+      return;
+    }
+    setError("");
+    try {
+      await navigator.share({
+        title: track.title,
+        text: `Listen to ${track.title} on ShayStream`,
+        url: shareUrl,
+      });
+    } catch (shareError) {
+      if (shareError instanceof DOMException && shareError.name === "AbortError") return;
+      setError(`Couldn't share this link: ${messageFrom(shareError)}`);
+    }
+  };
+
+  const downloadQr = async () => {
+    setError("");
+    try {
+      const canvas = qrCanvasRef.current;
+      if (!canvas) throw new Error("The QR code is still being generated.");
+      const image = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("Your browser couldn't create the QR image."));
+        }, "image/png");
+      });
+      const objectUrl = URL.createObjectURL(image);
+      const link = document.createElement("a");
+      const filename = track.title
+        .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
+        .trim() || "ShayStream";
+      link.href = objectUrl;
+      link.download = `${filename} QR.png`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (downloadError) {
+      setError(`Couldn't download this QR code: ${messageFrom(downloadError)}`);
+    }
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        className="dialog-card share-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="share-dialog-title"
+      >
+        <div className="track-dialog-head">
+          <div>
+            <span className="dialog-kicker">SHARE A FAVORITE</span>
+            <h2 id="share-dialog-title">{track.title}</h2>
+            <p className="dialog-subtitle">Send the link or scan the code to open this item.</p>
+          </div>
+          <button className="icon-button" aria-label="Close sharing dialog" onClick={onClose}>
+            <X size={19} />
+          </button>
+        </div>
+        {error && <div className="form-error" role="alert">{error}</div>}
+        {feedback && <p className="auth-link-message" role="status">{feedback}</p>}
+        <div className="share-link-row">
+          <input
+            type="url"
+            aria-label="Share link"
+            readOnly
+            value={shareUrl}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <button className="secondary-button" type="button" onClick={() => void copyLink()}>
+            <Share2 size={15} /> Copy link
+          </button>
+        </div>
+        <div className="share-qr-panel">
+          <div className="share-qr-code">
+            <QRCodeCanvas
+              ref={qrCanvasRef}
+              value={shareUrl}
+              size={QR_CODE_SIZE}
+              level="H"
+              marginSize={4}
+              bgColor="#ffffff"
+              fgColor="#24392f"
+              title={`QR code for ${track.title}`}
+              imageSettings={{
+                src: QR_LOGO_DATA_URL,
+                width: QR_LOGO_SIZE,
+                height: QR_LOGO_SIZE,
+                excavate: true,
+              }}
+            />
+          </div>
+          <p>Scan to open {track.title}. The ShayStream logo is in the center.</p>
+          <div className="share-qr-actions">
+            {typeof navigator.share === "function" && (
+              <button className="secondary-button" type="button" onClick={() => void shareLink()}>
+                <Share2 size={15} /> Share
+              </button>
+            )}
+            <button className="primary-button" type="button" onClick={() => void downloadQr()}>
+              <Download size={15} /> Download QR
+            </button>
+          </div>
+        </div>
+        <small className="field-hint share-permission-hint">
+          People need permission from this item's audience setting to view it. Items assigned to Others are public.
+        </small>
       </section>
     </div>
   );

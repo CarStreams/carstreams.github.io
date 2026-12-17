@@ -361,6 +361,8 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .track-meta span { overflow: hidden; text-overflow: ellipsis; }
 .meta-dot { flex: 0 0 auto; }
 .track-actions { display: flex; align-items: center; gap: 2px; }
+.share-action { color: var(--accent-strong); }
+.share-action:hover { background: var(--accent-pale); }
 .download-action { color: var(--accent-strong); }
 .download-action:hover:not(:disabled) { background: var(--accent-pale); }
 .lyrics-action { width: auto; padding: 0 6px; color: var(--accent); font-size: 8px; font-weight: 700; letter-spacing: .6px; }
@@ -494,6 +496,20 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .source-choice-button:hover { border-color: var(--accent); background: var(--accent-pale); }
 .source-choice-button > svg { margin-left: auto; color: var(--muted); }
 .source-choice-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--accent-strong); background: var(--surface); }
+.share-dialog { width: min(520px, 100%); }
+.share-dialog .track-dialog-head { margin-bottom: 14px; }
+.share-dialog .track-dialog-head h2 { margin: 7px 0 4px; font-family: "DM Serif Display", serif; font-size: 24px; font-weight: 400; }
+.share-dialog .dialog-subtitle { margin-bottom: 0; }
+.share-link-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 16px; }
+.share-link-row input { min-width: 0; min-height: 38px; flex: 1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--page); font-size: 10px; }
+.share-link-row .secondary-button { flex: 0 0 auto; padding: 0 11px; }
+.share-qr-panel { display: grid; justify-items: center; gap: 11px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); }
+.share-qr-code { display: grid; place-items: center; max-width: 100%; padding: 10px; border-radius: 10px; background: #fff; }
+.share-qr-code canvas { display: block; width: min(280px, 64vw); height: auto; }
+.share-qr-panel > p { margin: 0; color: var(--muted); text-align: center; font-size: 10px; line-height: 1.5; }
+.share-qr-actions { display: flex; justify-content: center; gap: 8px; }
+.share-qr-actions .secondary-button, .share-qr-actions .primary-button { min-height: 35px; padding: 0 11px; }
+.share-permission-hint { display: block; margin-top: 12px; line-height: 1.5; }
 .track-dialog-head { display: flex; justify-content: space-between; gap: 18px; margin-bottom: 19px; }
 .track-dialog-head .dialog-subtitle { margin-bottom: 0; }
 .track-dialog-head h2 { font-size: 24px; }
